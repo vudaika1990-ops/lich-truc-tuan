@@ -22,7 +22,6 @@ import {
   Moon,
   Download,
   Share2,
-  Sparkles,
 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { api, getGasUrl } from '../api/client';
@@ -276,22 +275,6 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
       notify('Đã sao chép lịch từ tuần trước. Bấm Lưu Lịch để xác nhận!', 'info');
     } catch (err: any) {
       notify(err?.message || 'Lỗi sao chép tuần trước', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleAutoAssign = async () => {
-    if (!isAdmin) return;
-    setLoading(true);
-    try {
-      const res = await api.autoAssignDutyWeek(selectedGroupId, weekStart);
-      setDays(res?.days || []);
-      setWarnings(res?.warnings || []);
-      setHasUnsavedChanges(true);
-      notify('Đã gợi ý xếp lịch tự động theo năng lực & công bằng ca trực. Bấm Lưu Lịch để xác nhận!', 'info');
-    } catch (err: any) {
-      notify(err?.message || 'Lỗi khi xếp lịch tự động', 'error');
     } finally {
       setLoading(false);
     }
@@ -725,16 +708,6 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
               </button>
               <button
                 type="button"
-                onClick={handleAutoAssign}
-                disabled={loading}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 transition"
-                title="Gợi ý xếp lịch tự động theo năng lực & công bằng số ca"
-              >
-                <Sparkles className="w-4 h-4 text-indigo-500 flex-shrink-0" />
-                <span className="truncate">Xếp tự động</span>
-              </button>
-              <button
-                type="button"
                 onClick={handleSaveWeek}
                 disabled={saving}
                 className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl text-xs font-bold text-white transition shadow-xs ${
@@ -824,27 +797,12 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
         </StaggeredItem>
       )}
 
-      {/* Toolbar: Group Selector, Week Nav, Highlight Search */}
+      {/* Toolbar: Unified Label, Week Nav, Highlight Search */}
       <StaggeredItem className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
         <div className="flex items-center justify-between sm:justify-start gap-2">
-          {groups.length > 0 ? (
-            <select
-              value={selectedGroupId}
-              onChange={(e) => setSelectedGroupId(Number(e.target.value))}
-              aria-label="Chọn nhóm trực"
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
-            >
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
-              Áp dụng Nhóm 1
-            </span>
-          )}
+          <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+            Lịch chung 4 Nhóm
+          </span>
         </div>
 
         <div className="flex items-center justify-between sm:justify-center gap-1.5 w-full sm:w-auto">

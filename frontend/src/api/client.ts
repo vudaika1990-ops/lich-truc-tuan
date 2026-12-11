@@ -130,7 +130,6 @@ export const api = {
   getDutyWeek: (groupId = 1, weekStartDate?: string) => callApi<any>('get_duty_week', groupId, weekStartDate),
   saveDutyWeek: (groupId: number, daysData: any[], strict = false) => callApi<any>('save_duty_week', groupId, daysData, strict),
   copyPreviousDutyWeek: (groupId = 1, weekStartDate?: string) => callApi<any>('copy_previous_duty_week', groupId, weekStartDate),
-  autoAssignDutyWeek: (groupId = 1, weekStartDate?: string) => callApi<any>('auto_assign_duty_week', groupId, weekStartDate),
 
   getTodayDuty: (groupId?: number, targetDate?: string) => callApi<any>('get_today_duty', groupId, targetDate),
   getDutyStats: (groupId = 1, startDate?: string, endDate?: string) => callApi<any[]>('get_duty_stats', groupId, startDate, endDate),

@@ -30,7 +30,6 @@ var WRITE_METHODS = {
   'add_duty_leave': true,
   'delete_duty_leave': true,
   'save_duty_week': true,
-  'auto_assign_duty_week': true,
   'set_admin_pin': true
 };
 
@@ -143,9 +142,6 @@ function _dispatch(method, args, token) {
 
       case 'copy_previous_duty_week':
         return _jsonResponse(copyPreviousDutyWeek(args[0], args[1]));
-
-      case 'auto_assign_duty_week':
-        return _jsonResponse(autoAssignDutyWeek(args[0], args[1]));
 
       case 'get_today_duty':
         return _jsonResponse(getTodayDuty(args[0], args[1]));
@@ -1051,143 +1047,3 @@ function getDutyStats(groupId, startDate, endDate) {
     });
 }
 
-// ============================================================================
-// Auto-Assign Weekly Schedule (Gợi ý xếp lịch tự động & công bằng)
-// ============================================================================
-
-function autoAssignDutyWeek(groupId, weekStartDate) {
-  var gid = Number(groupId) || 1;
-  var currSchedule = getDutyWeek(gid, weekStartDate);
-  var staffList = getDutyStaff(null, false);
-  if (staffList.length === 0) {
-    throw new Error('Chưa có nhân sự trực đang hoạt động để xếp lịch tự động.');
-  }
-
-  // Lấy thống kê trong tháng hiện tại để cân bằng số ca trực
-  var monday = _getMondayOfWeek(currSchedule.week_start);
-  var monthStart = new Date(monday.getFullYear(), monday.getMonth(), 1, 12, 0, 0);
-  var prevDay = _addDays(monday, -1);
-  var statsMap = {};
-  staffList.forEach(function (s) {
-    statsMap[s.name] = { total: 0, weekend: 0, night: 0, bao_cao: 0 };
-  });
-
-  if (prevDay >= monthStart) {
-    var existingStats = getDutyStats(gid, _formatIso(monthStart), _formatIso(prevDay));
-    existingStats.forEach(function (st) {
-      if (statsMap[st.name]) {
-        statsMap[st.name].total = Number(st.total_shifts) || 0;
-        statsMap[st.name].weekend = Number(st.weekend_shifts) || 0;
-        statsMap[st.name].night = Number(st.night_shifts) || 0;
-        statsMap[st.name].bao_cao = Number(st.bao_cao_count) || 0;
-      }
-    });
-  }
-
-  var prevNightSet = {};
-  (currSchedule.days[0].resting_staff || []).forEach(function (name) {
-    prevNightSet[name] = true;
-  });
-
-  var leavesByDate = {};
-  currSchedule.days.forEach(function (d) {
-    var map = {};
-    (d.leave_staff || []).forEach(function (name) { map[name] = true; });
-    leavesByDate[d.date] = map;
-  });
-
-  function pickCandidates(capField, isWeekend, avoidSet, count, preferLowKey) {
-    var pool = staffList.filter(function (s) {
-      if (capField && Number(s[capField]) !== 1) return false;
-      if (avoidSet[s.name]) return false;
-      return true;
-    });
-
-    pool.sort(function (a, b) {
-      var sa = statsMap[a.name];
-      var sb = statsMap[b.name];
-      if (isWeekend && sa.weekend !== sb.weekend) return sa.weekend - sb.weekend;
-      if (preferLowKey && sa[preferLowKey] !== sb[preferLowKey]) return sa[preferLowKey] - sb[preferLowKey];
-      if (sa.total !== sb.total) return sa.total - sb.total;
-      return a.name.localeCompare(b.name);
-    });
-
-    return pool.slice(0, count).map(function (s) {
-      return { name: s.name, swapped_with: '' };
-    });
-  }
-
-  var assignedDays = currSchedule.days.map(function (dayObj) {
-    var newDay = JSON.parse(JSON.stringify(dayObj));
-    var dayLeaves = leavesByDate[dayObj.date] || {};
-    var baseAvoid = {};
-    Object.keys(prevNightSet).forEach(function (k) { baseAvoid[k] = true; });
-    Object.keys(dayLeaves).forEach(function (k) { baseAvoid[k] = true; });
-
-    // 1. Ca Ngày - Báo cáo ngày (1)
-    var bcEntries = pickCandidates('can_bao_cao', dayObj.is_weekend, baseAvoid, 1, 'bao_cao');
-    newDay.day.bao_cao_ngay = bcEntries;
-    bcEntries.forEach(function (e) { statsMap[e.name].bao_cao += 1; });
-
-    // 2. Ca Ngày - Trực điện thoại (1)
-    var dayAvoid = JSON.parse(JSON.stringify(baseAvoid));
-    var dayDt = pickCandidates('can_truc_ban', dayObj.is_weekend, dayAvoid, 1, 'total');
-    newDay.day.truc_dien_thoai = dayDt;
-    dayDt.forEach(function (e) {
-      dayAvoid[e.name] = true;
-      statsMap[e.name].total += 1;
-      if (dayObj.is_weekend) statsMap[e.name].weekend += 1;
-    });
-
-    // 3. Ca Ngày - Trực camera (tối đa 2 nếu ít người, tối đa 4 nếu đủ người)
-    var dayCamTarget = Math.min(2, Math.max(1, Math.floor((staffList.length - 2) / 3)));
-    var dayCam = pickCandidates('can_truc_he_thong', dayObj.is_weekend, dayAvoid, dayCamTarget, 'total');
-    newDay.day.truc_camera = dayCam;
-    dayCam.forEach(function (e) {
-      dayAvoid[e.name] = true;
-      statsMap[e.name].total += 1;
-      if (dayObj.is_weekend) statsMap[e.name].weekend += 1;
-    });
-
-    // 4. Ca Đêm - Tránh người vừa trực Ca Ngày hôm nay nếu đủ người
-    var nightAvoid = JSON.parse(JSON.stringify(dayAvoid));
-    var nightDt = pickCandidates('can_truc_ban', dayObj.is_weekend, nightAvoid, 1, 'night');
-    if (nightDt.length === 0) {
-      nightDt = pickCandidates('can_truc_ban', dayObj.is_weekend, baseAvoid, 1, 'night');
-    }
-    newDay.night.truc_dien_thoai = nightDt;
-    nightDt.forEach(function (e) {
-      nightAvoid[e.name] = true;
-      statsMap[e.name].total += 1;
-      statsMap[e.name].night += 1;
-      if (dayObj.is_weekend) statsMap[e.name].weekend += 1;
-    });
-
-    var nightCamTarget = Math.min(2, Math.max(1, Math.floor((staffList.length - 2) / 3)));
-    var nightCam = pickCandidates('can_truc_he_thong', dayObj.is_weekend, nightAvoid, nightCamTarget, 'night');
-    if (nightCam.length === 0) {
-      var fallbackAvoid = JSON.parse(JSON.stringify(baseAvoid));
-      nightDt.forEach(function (e) { fallbackAvoid[e.name] = true; });
-      nightCam = pickCandidates('can_truc_he_thong', dayObj.is_weekend, fallbackAvoid, nightCamTarget, 'night');
-    }
-    newDay.night.truc_camera = nightCam;
-    nightCam.forEach(function (e) {
-      statsMap[e.name].total += 1;
-      statsMap[e.name].night += 1;
-      if (dayObj.is_weekend) statsMap[e.name].weekend += 1;
-    });
-
-    // Cập nhật danh sách nghỉ bù cho ngày hôm sau
-    var nextRest = {};
-    nightDt.concat(nightCam).forEach(function (e) { nextRest[e.name] = true; });
-    newDay.resting_staff = Object.keys(prevNightSet).sort();
-    prevNightSet = nextRest;
-
-    return newDay;
-  });
-
-  currSchedule.days = assignedDays;
-  currSchedule.warnings = validateWeekSchedule(assignedDays, null, leavesByDate);
-  currSchedule.is_auto_preview = true;
-  return currSchedule;
-}
