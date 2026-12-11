@@ -1,0 +1,193 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Nền xám lạnh sang trọng (Nordic Luxury Cool Gray) */
+    --background: #edf0f5;
+    --foreground: #1e2430;
+    --card: #ffffff;
+    --border: #d8dee8;
+    --muted: #e2e7ef;
+    --muted-foreground: #606b7d;
+    --primary: #0d9488;
+    --primary-foreground: #ffffff;
+    --primitive-radius-surface: 1rem;
+    --primitive-radius-control-sm: 0.625rem;
+    --primitive-surface-hover: rgba(15, 23, 42, 0.04);
+    --primitive-surface-selected: rgba(13, 148, 136, 0.1);
+    --primitive-ring: rgba(13, 148, 136, 0.35);
+    --primitive-control-solid: var(--primary);
+    --primitive-control-solid-foreground: var(--primary-foreground);
+    --primitive-control-solid-hover: #0f766e;
+    --primitive-text-hint: 0.6875rem;
+  }
+
+  .dark {
+    /* Nền xám đen lạnh sâu sang trọng (Deep Cool Slate / Graphite) */
+    --background: #0d1117;
+    --foreground: #e6edf3;
+    --card: #151b24;
+    --border: #273142;
+    --muted: #1c2433;
+    --muted-foreground: #8b949e;
+    --primary: #14b8a6;
+    --primary-foreground: #042f2e;
+    --primitive-surface-hover: rgba(255, 255, 255, 0.06);
+    --primitive-surface-selected: rgba(20, 184, 166, 0.18);
+    --primitive-ring: rgba(20, 184, 166, 0.45);
+    --primitive-control-solid-hover: #2dd4bf;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Number font tabular */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Lucian UX/UI Prompt #205: Rippling Letter Logo & Spring Physics Engine
+   MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#205
+   ========================================================================== */
+.u205-l {
+  position: relative;
+  display: inline-block;
+  line-height: 1;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  transform: translateY(var(--y, 0px)) scaleY(var(--sy, 1));
+  transform-origin: 50% 100%;
+  will-change: transform;
+  color: color-mix(in oklab, var(--u205-accent, #0d9488) calc(var(--t, 0) * 100%), var(--u205-ink, currentColor));
+}
+
+.u205-l.has-shadow::after {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: -0.16em;
+  height: 0.12em;
+  border-radius: 50%;
+  background: var(--u205-shadow, rgba(13, 148, 136, 0.4));
+  opacity: calc(var(--t, 0) * 0.45);
+  transform: translateY(calc(var(--y, 0px) * -1)) scaleX(calc(1 - var(--t, 0) * 0.45));
+  filter: blur(1.5px);
+  pointer-events: none;
+}
+
+.dark .u205-l {
+  color: color-mix(in oklab, var(--u205-accent, #14b8a6) calc(var(--t, 0) * 100%), var(--u205-ink, currentColor));
+}
+
+.dark .u205-l.has-shadow::after {
+  background: var(--u205-shadow, rgba(20, 184, 166, 0.55));
+}
+
+/* Smooth Page Transitions & Tab Animations */
+@keyframes pageEnter {
+  0% {
+    opacity: 0.25;
+    transform: translateY(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-enter {
+  animation: pageEnter 0.15s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: opacity, transform;
+}
+
+@keyframes tabGlow {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.6);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.animate-tab-glow {
+  animation: tabGlow 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: center;
+}
+
+/* Lucian UI Element #216: Staggered Hero Entrance Animation */
+@keyframes lucianStaggerFadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0px);
+  }
+}
+
+.lucian-stagger-1 {
+  animation: lucianStaggerFadeUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: 0.02s;
+}
+.lucian-stagger-2 {
+  animation: lucianStaggerFadeUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: 0.07s;
+}
+.lucian-stagger-3 {
+  animation: lucianStaggerFadeUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: 0.12s;
+}
+.lucian-stagger-4 {
+  animation: lucianStaggerFadeUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: 0.17s;
+}
+.lucian-stagger-5 {
+  animation: lucianStaggerFadeUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: 0.22s;
+}
+
+/* Lucian UI Element #026: Shake animation for invalid PIN code */
+@keyframes pinShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20%, 60% {
+    transform: translateX(-6px);
+  }
+  40%, 80% {
+    transform: translateX(6px);
+  }
+}
+
+.animate-pin-shake {
+  animation: pinShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
