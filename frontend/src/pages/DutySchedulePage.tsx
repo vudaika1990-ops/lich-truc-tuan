@@ -22,6 +22,7 @@ import {
   Moon,
   Download,
   Share2,
+  Sparkles,
 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { api, getGasUrl } from '../api/client';
@@ -144,6 +145,7 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
   const [displayRange, setDisplayRange] = useState<string>('');
   const [staffList, setStaffList] = useState<DutyStaff[]>([]);
   const [leaves, setLeaves] = useState<any[]>([]);
+  const [todayDuty, setTodayDuty] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [capturing, setCapturing] = useState<boolean>(false);
@@ -217,16 +219,18 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
     setLoading(true);
     try {
       const weekEnd = addDaysIso(weekStart, 6);
-      const [weekRes, staffRes, leavesRes] = await Promise.all([
+      const [weekRes, staffRes, leavesRes, todayRes] = await Promise.all([
         api.getDutyWeek(selectedGroupId, weekStart),
         api.getDutyStaff(),
         api.getDutyLeaves(weekStart, weekEnd),
+        api.getTodayDuty(selectedGroupId).catch(() => null),
       ]);
       setDays(weekRes?.days || []);
       setWarnings(weekRes?.warnings || []);
       setDisplayRange(weekRes?.display_range || '');
       setStaffList(Array.isArray(staffRes) ? staffRes : []);
       setLeaves(Array.isArray(leavesRes) ? leavesRes : []);
+      setTodayDuty(todayRes);
       setHasUnsavedChanges(false);
     } catch (err: any) {
       if (err?.message !== 'GAS_URL_MISSING') {
@@ -272,6 +276,22 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
       notify('Đã sao chép lịch từ tuần trước. Bấm Lưu Lịch để xác nhận!', 'info');
     } catch (err: any) {
       notify(err?.message || 'Lỗi sao chép tuần trước', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAutoAssign = async () => {
+    if (!isAdmin) return;
+    setLoading(true);
+    try {
+      const res = await api.autoAssignDutyWeek(selectedGroupId, weekStart);
+      setDays(res?.days || []);
+      setWarnings(res?.warnings || []);
+      setHasUnsavedChanges(true);
+      notify('Đã gợi ý xếp lịch tự động theo năng lực & công bằng ca trực. Bấm Lưu Lịch để xác nhận!', 'info');
+    } catch (err: any) {
+      notify(err?.message || 'Lỗi khi xếp lịch tự động', 'error');
     } finally {
       setLoading(false);
     }
@@ -705,6 +725,16 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
               </button>
               <button
                 type="button"
+                onClick={handleAutoAssign}
+                disabled={loading}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 transition"
+                title="Gợi ý xếp lịch tự động theo năng lực & công bằng số ca"
+              >
+                <Sparkles className="w-4 h-4 text-indigo-500 flex-shrink-0" />
+                <span className="truncate">Xếp tự động</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleSaveWeek}
                 disabled={saving}
                 className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl text-xs font-bold text-white transition shadow-xs ${
@@ -747,12 +777,74 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
         </div>
       </StaggeredItem>
 
-      {/* Toolbar: Unified Label, Week Nav, Highlight Search */}
+      {/* Today Duty Banner ("Hôm nay ai trực?") */}
+      {todayDuty?.groups && todayDuty.groups.length > 0 && (
+        <StaggeredItem className="rounded-2xl bg-gradient-to-r from-teal-50/90 via-white to-indigo-50/80 dark:from-teal-950/30 dark:via-slate-900 dark:to-indigo-950/30 border border-teal-200/70 dark:border-teal-800/50 p-3 sm:p-4 shadow-xs">
+          {(() => {
+            const g = todayDuty.groups[0];
+            const fmt = (arr: DutyEntry[] = []) =>
+              arr.length > 0 ? arr.map(formatEntry).join(', ') : 'Chưa phân công';
+            return (
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="px-2.5 py-1 rounded-lg bg-teal-600 text-white text-[11px] font-extrabold uppercase tracking-wide shrink-0">
+                    Hôm nay • {todayDuty.display_date}
+                  </span>
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    {g.group_name}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 lg:max-w-3xl text-xs">
+                  <div className="flex items-start gap-2 px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-800/70 border border-amber-200/70 dark:border-amber-800/40">
+                    <Sun className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                        Ca Ngày (07h–19h)
+                      </div>
+                      <div className="text-slate-700 dark:text-slate-200 truncate" title={`BC: ${fmt(g.day?.bao_cao_ngay)} | ĐT: ${fmt(g.day?.truc_dien_thoai)} | Cam: ${fmt(g.day?.truc_camera)}`}>
+                        <b>ĐT:</b> {fmt(g.day?.truc_dien_thoai)} &bull; <b>Cam:</b> {fmt(g.day?.truc_camera)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2 px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-800/70 border border-indigo-200/70 dark:border-indigo-800/40">
+                    <Moon className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                        Ca Đêm (19h–07h)
+                      </div>
+                      <div className="text-slate-700 dark:text-slate-200 truncate" title={`ĐT: ${fmt(g.night?.truc_dien_thoai)} | Cam: ${fmt(g.night?.truc_camera)}`}>
+                        <b>ĐT:</b> {fmt(g.night?.truc_dien_thoai)} &bull; <b>Cam:</b> {fmt(g.night?.truc_camera)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </StaggeredItem>
+      )}
+
+      {/* Toolbar: Group Selector, Week Nav, Highlight Search */}
       <StaggeredItem className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
         <div className="flex items-center justify-between sm:justify-start gap-2">
-          <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
-            Áp dụng Nhóm 1
-          </span>
+          {groups.length > 0 ? (
+            <select
+              value={selectedGroupId}
+              onChange={(e) => setSelectedGroupId(Number(e.target.value))}
+              aria-label="Chọn nhóm trực"
+              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
+            >
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+              Áp dụng Nhóm 1
+            </span>
+          )}
         </div>
 
         <div className="flex items-center justify-between sm:justify-center gap-1.5 w-full sm:w-auto">

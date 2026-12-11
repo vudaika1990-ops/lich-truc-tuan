@@ -38,6 +38,8 @@ export const App: React.FC = () => {
   const [showSettings, setShowSettings] = useState<boolean>(false);
   const [gasUrlInput, setGasUrlInput] = useState<string>(() => getGasUrl());
   const [pinInput, setPinInput] = useState<string>(() => getStoredToken());
+  const [newAdminPin, setNewAdminPin] = useState<string>('');
+  const [savingPin, setSavingPin] = useState<boolean>(false);
   const [testingConn, setTestingConn] = useState<boolean>(false);
   const [hasGasUrl, setHasGasUrl] = useState<boolean>(() => Boolean(getGasUrl()));
 
@@ -93,6 +95,31 @@ export const App: React.FC = () => {
       });
     } finally {
       setTestingConn(false);
+    }
+  };
+
+  const handleUpdateAdminPin = async () => {
+    setSavingPin(true);
+    try {
+      const clean = newAdminPin.trim();
+      const res = await api.setAdminPin(clean);
+      setStoredToken(clean ? (res?.token || clean) : '');
+      setPinInput(clean);
+      setNewAdminPin('');
+      setConnVersion((v) => v + 1);
+      showToast({
+        type: 'success',
+        message: clean
+          ? 'Đã bật mã PIN Quản trị! Người không có PIN sẽ ở chế độ Chỉ xem.'
+          : 'Đã tắt yêu cầu mã PIN Quản trị.',
+      });
+    } catch (err: any) {
+      showToast({
+        type: 'error',
+        message: err?.message || 'Không thể cập nhật mã PIN Quản trị.',
+      });
+    } finally {
+      setSavingPin(false);
     }
   };
 
@@ -255,6 +282,34 @@ export const App: React.FC = () => {
             </button>
           </div>
         </form>
+
+        {hasGasUrl && (
+          <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
+              Bảo mật: Đặt / Đổi mã PIN Quản trị trên Apps Script
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Khi đặt mã PIN, chỉ người nhập đúng PIN mới được sửa lịch. Để trống và bấm Cập nhật để tắt PIN.
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={newAdminPin}
+                onChange={(e) => setNewAdminPin(e.target.value)}
+                placeholder="Nhập mã PIN mới (hoặc để trống để tắt)"
+                className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+              <button
+                type="button"
+                onClick={handleUpdateAdminPin}
+                disabled={savingPin}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-60 shrink-0"
+              >
+                {savingPin ? 'Đang lưu...' : 'Cập nhật PIN'}
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       <ToastContainer />
