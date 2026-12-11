@@ -20,6 +20,8 @@ import {
   CalendarOff,
   Sun,
   Moon,
+  Download,
+  Share2,
 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { api, getGasUrl } from '../api/client';
@@ -145,6 +147,7 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
   const [loading, setLoading] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [capturing, setCapturing] = useState<boolean>(false);
+  const [previewImage, setPreviewImage] = useState<{ dataUrl: string; filename: string } | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
   const [highlightQuery, setHighlightQuery] = useState<string>('');
   const scheduleCaptureRef = useRef<HTMLDivElement | null>(null);
@@ -299,32 +302,36 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
     if (!scheduleCaptureRef.current || capturing || days.length === 0) return;
     setCapturing(true);
     try {
-      // Chờ React render lại trạng thái chụp (hiển thị tiêu đề tuần, ẩn nút '+ Chọn')
+      // Chờ React render lại trạng thái chụp (hiển thị bảng đầy đủ 1120px, tiêu đề tuần, ẩn nút '+ Chọn')
       await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 60)))
       );
 
       const el = scheduleCaptureRef.current;
       const isDark = document.documentElement.classList.contains('dark');
+      const captureWidth = 1120;
+      const captureHeight = el.scrollHeight || 600;
       const dataUrl = await toPng(el, {
-        pixelRatio: 2,
+        pixelRatio: Math.min(window.devicePixelRatio || 2, 2),
+        width: captureWidth,
+        height: captureHeight,
         backgroundColor: isDark ? '#0f172a' : '#ffffff',
-        cacheBust: true,
+        skipFonts: true,
+        cacheBust: false,
+        style: {
+          opacity: '1',
+          position: 'static',
+          width: `${captureWidth}px`,
+          maxWidth: 'none',
+          overflow: 'visible',
+        },
       });
 
       const filename = `Lich_Truc_Tuan_${weekStart}.png`;
-      let savedPath = '';
-      try {
-        const saveRes = await api.saveDutyScreenshot(filename, dataUrl);
-        if (saveRes?.saved_to) {
-          savedPath = saveRes.saved_to;
-        }
-      } catch {
-        // Fallback cho trình duyệt LAN không có quyền gọi API lưu trực tiếp trên máy chủ
-      }
-      if (!savedPath) {
-        downloadFile(dataUrl, filename, 'image/png');
-      }
+      setPreviewImage({ dataUrl, filename });
+
+      // Tự động tải xuống trên trình duyệt hỗ trợ
+      downloadFile(dataUrl, filename, 'image/png');
 
       let copiedToClipboard = false;
       if (navigator.clipboard && typeof window.ClipboardItem !== 'undefined') {
@@ -333,14 +340,14 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
           await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
           copiedToClipboard = true;
         } catch {
-          // Clipboard API có thể bị chặn trên HTTP LAN; vẫn đã lưu file PNG thành công
+          // Mobile/Tablet thường chặn clipboard async; người dùng có thể dùng nút Tải / Chia sẻ trong hộp thoại xem trước
         }
       }
 
       notify(
         copiedToClipboard
-          ? `Đã chụp màn hình bảng lịch trực (đã sao chép vào clipboard & lưu tại ${savedPath || `Downloads/${filename}`})`
-          : `Đã chụp & lưu ảnh bảng lịch trực: ${savedPath || filename}`,
+          ? `Đã chụp ảnh bảng lịch trực & sao chép vào clipboard (${filename})`
+          : `Đã tạo ảnh PNG bảng lịch trực (${filename})`,
         'success'
       );
     } catch (err: any) {
@@ -348,6 +355,25 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
     } finally {
       setCapturing(false);
     }
+  };
+
+  const handleSharePreviewImage = async () => {
+    if (!previewImage) return;
+    try {
+      const res = await fetch(previewImage.dataUrl);
+      const blob = await res.blob();
+      const file = new File([blob], previewImage.filename, { type: 'image/png' });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: 'Lịch Trực Tuần',
+        });
+        return;
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+    }
+    downloadFile(previewImage.dataUrl, previewImage.filename, 'image/png');
   };
 
   const openCellEditor = (dayIdx: number, shift: ShiftKey, slot: SlotKey) => {
@@ -657,83 +683,83 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
           {isAdmin && (
             <>
               <button
                 type="button"
                 onClick={openStaffModal}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition"
               >
-                <Users className="w-4 h-4 text-indigo-500" />
-                Nhân sự &amp; Nghỉ phép ({staffList.length})
+                <Users className="w-4 h-4 text-indigo-500 flex-shrink-0" />
+                <span className="truncate">Nhân sự ({staffList.length})</span>
               </button>
               <button
                 type="button"
                 onClick={handleCopyPreviousWeek}
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition"
               >
-                <Copy className="w-4 h-4 text-slate-500" />
-                Chép tuần trước
+                <Copy className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                <span className="truncate">Chép tuần trước</span>
               </button>
               <button
                 type="button"
                 onClick={handleSaveWeek}
                 disabled={saving}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white transition shadow-xs ${
+                className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl text-xs font-bold text-white transition shadow-xs ${
                   hasUnsavedChanges
                     ? 'bg-teal-600 hover:bg-teal-700 animate-pulse'
                     : 'bg-teal-600 hover:bg-teal-700'
                 }`}
               >
-                <Save className="w-4 h-4" />
-                {saving ? 'Đang lưu...' : hasUnsavedChanges ? 'Lưu Thay Đổi*' : 'Lưu Lịch'}
+                <Save className="w-4 h-4 flex-shrink-0" />
+                <span className="truncate">{saving ? 'Đang lưu...' : hasUnsavedChanges ? 'Lưu Thay Đổi*' : 'Lưu Lịch'}</span>
               </button>
             </>
           )}
           <button
             type="button"
             onClick={openStatsModal}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition"
           >
-            <BarChart3 className="w-4 h-4 text-sky-500" />
-            Thống kê
+            <BarChart3 className="w-4 h-4 text-sky-500 flex-shrink-0" />
+            <span className="truncate">Thống kê</span>
           </button>
           <button
             type="button"
             onClick={handleCaptureScreenshot}
             disabled={capturing || loading || days.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-50 transition"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-50 transition"
             title="Chụp nhanh ảnh bảng phân công lịch trực tuần"
           >
-            <Camera className="w-4 h-4 text-teal-600" />
-            {capturing ? 'Đang chụp...' : 'Chụp màn hình'}
+            <Camera className="w-4 h-4 text-teal-600 flex-shrink-0" />
+            <span className="truncate">{capturing ? 'Đang chụp...' : 'Chụp PNG'}</span>
           </button>
           <button
             type="button"
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-xs"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-xs"
           >
-            <FileSpreadsheet className="w-4 h-4" />
-            Xuất Excel
+            <FileSpreadsheet className="w-4 h-4 flex-shrink-0" />
+            <span className="truncate">Xuất Excel</span>
           </button>
         </div>
       </StaggeredItem>
 
       {/* Toolbar: Unified Label, Week Nav, Highlight Search */}
-      <StaggeredItem className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
-        <div className="flex items-center gap-2">
+      <StaggeredItem className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="flex items-center justify-between sm:justify-start gap-2">
           <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
             Áp dụng Nhóm 1
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center justify-between sm:justify-center gap-1.5 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setWeekStart(addDaysIso(weekStart, -7))}
-            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-2 sm:p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex-shrink-0"
             title="Tuần trước"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -741,21 +767,21 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
           <button
             type="button"
             onClick={() => setWeekStart(getMondayIso(new Date()))}
-            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200/70 dark:border-teal-800"
+            className="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200/70 dark:border-teal-800 text-center truncate"
           >
             Tuần này • {displayRange}
           </button>
           <button
             type="button"
             onClick={() => setWeekStart(addDaysIso(weekStart, 7))}
-            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-2 sm:p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex-shrink-0"
             title="Tuần sau"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="relative min-w-[210px]">
+        <div className="relative w-full sm:w-56 md:w-64">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -782,9 +808,133 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
         </StaggeredItem>
       )}
 
-      {/* Main Weekly Schedule Table */}
+      {/* Mobile Card View (< md) */}
+      <StaggeredItem className="md:hidden space-y-3">
+        {days.map((day, dayIdx) => {
+          const renderMobileSlot = (
+            label: string,
+            shift: ShiftKey,
+            slot: SlotKey,
+            boldName = false
+          ) => {
+            const entries = (day[shift] as any)[slot] || [];
+            const q = highlightQuery.trim().toLowerCase();
+            return (
+              <div
+                onClick={() => isAdmin && openCellEditor(dayIdx, shift, slot)}
+                className={`flex items-start justify-between gap-2 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/70 ${
+                  isAdmin ? 'active:scale-[0.99] cursor-pointer' : ''
+                }`}
+              >
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 pt-0.5">
+                  {label}
+                </span>
+                <div className="flex flex-wrap justify-end gap-1 min-w-0">
+                  {entries.length === 0 ? (
+                    <span className="text-[11px] text-slate-400 italic">
+                      {isAdmin ? '+ Chọn' : '—'}
+                    </span>
+                  ) : (
+                    entries.map((entry: DutyEntry, idx: number) => {
+                      const text = formatEntry(entry);
+                      const isMatch = q && text.toLowerCase().includes(q);
+                      return (
+                        <span
+                          key={`${entry.name}-${idx}`}
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] ${
+                            boldName || entry.swapped_with ? 'font-bold' : 'font-medium'
+                          } ${
+                            isMatch
+                              ? 'bg-amber-300 dark:bg-amber-500 text-slate-950 font-bold ring-2 ring-amber-400'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200'
+                          }`}
+                        >
+                          {text}
+                        </span>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            );
+          };
+
+          return (
+            <div
+              key={`mob-${day.date}`}
+              className={`rounded-2xl border p-3.5 space-y-3 shadow-xs ${
+                day.is_weekend
+                  ? 'bg-[#92D050]/20 dark:bg-emerald-950/30 border-[#92D050]/60 dark:border-emerald-800'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-lg bg-teal-600 text-white text-xs font-extrabold flex items-center justify-center">
+                    {day.thu}
+                  </span>
+                  <div>
+                    <div className="text-sm font-bold text-slate-900 dark:text-white font-mono">
+                      {day.display_date}
+                    </div>
+                    {day.is_weekend && (
+                      <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        Cuối tuần
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap justify-end gap-1">
+                  {day.resting_staff.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                      Nghỉ bù: {day.resting_staff.length}
+                    </span>
+                  )}
+                  {day.leave_staff.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
+                      Nghỉ phép: {day.leave_staff.length}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                  <Sun className="w-3.5 h-3.5" /> CA NGÀY (07h00 – 19h00)
+                </div>
+                {renderMobileSlot('Báo cáo ngày', 'day', 'bao_cao_ngay')}
+                {renderMobileSlot('Trực ĐT', 'day', 'truc_dien_thoai', true)}
+                {renderMobileSlot('Trực Camera', 'day', 'truc_camera')}
+              </div>
+
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                  <Moon className="w-3.5 h-3.5" /> CA ĐÊM (19h00 – 07h00)
+                </div>
+                {renderMobileSlot('Trực ĐT', 'night', 'truc_dien_thoai', true)}
+                {renderMobileSlot('Trực Camera', 'night', 'truc_camera')}
+              </div>
+            </div>
+          );
+        })}
+
+        {days.length === 0 && (
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center text-xs text-slate-400">
+            {loading ? 'Đang tải lịch trực...' : 'Chưa có dữ liệu tuần này.'}
+          </div>
+        )}
+      </StaggeredItem>
+
+      {/* Main Weekly Schedule Table (Tablet/PC + Always used at 1120px for PNG Capture) */}
       <StaggeredItem className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div ref={scheduleCaptureRef} className="bg-white dark:bg-slate-900">
+        <div
+          ref={scheduleCaptureRef}
+          className={
+            capturing
+              ? 'fixed top-0 left-0 w-[1120px] opacity-0 pointer-events-none z-[-1] bg-white dark:bg-slate-900'
+              : 'hidden md:block bg-white dark:bg-slate-900'
+          }
+        >
           {capturing && (
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/60">
               <div>
@@ -1393,6 +1543,56 @@ export const DutySchedulePage: React.FC<DutySchedulePageProps> = ({
             </table>
           </div>
         </div>
+      </Modal>
+
+      {/* Preview & Share PNG Modal (tối ưu cho Mobile, Tablet & PC) */}
+      <Modal
+        isOpen={Boolean(previewImage)}
+        onClose={() => setPreviewImage(null)}
+        title="Ảnh Chụp Lịch Trực Tuần (PNG)"
+        subtitle={previewImage?.filename || ''}
+        icon={Camera}
+        maxWidth="max-w-4xl"
+      >
+        {previewImage && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-2 max-h-[65vh] overflow-auto">
+              <img
+                src={previewImage.dataUrl}
+                alt="Ảnh chụp lịch trực tuần"
+                className="w-full h-auto rounded-lg shadow-xs"
+              />
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Trên điện thoại/máy tính bảng, bạn có thể bấm <b>Chia sẻ / Lưu ảnh</b> hoặc nhấn giữ vào ảnh để lưu vào Thư viện ảnh.
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                onClick={handleSharePreviewImage}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white"
+              >
+                <Share2 className="w-4 h-4" />
+                Chia sẻ / Lưu ảnh
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadFile(previewImage.dataUrl, previewImage.filename, 'image/png')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white"
+              >
+                <Download className="w-4 h-4" />
+                Tải xuống PNG
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </StaggeredPage>
   );
